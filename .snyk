@@ -1,0 +1,12 @@
+# Snyk (https://snyk.io) policy file, reviewed by the project owner.
+version: v1.25.0
+ignore:
+  SNYK-PYTHON-HTTPX-23352778:
+    - '*':
+        reason: >-
+          No fixed httpx release exists (CVE-2026-142228, CWE-409, Data Amplification).
+          Accepted for v1 by the project owner on 2026-12-07. Only Snyk API responses
+          and the fake server are parsed. Revisit when a fixed release ships.
+        expires: '2027-03-07T00:00:00.000Z'
+        created: '2026-12-07T00:00:00.000Z'
+patch: {}

@@ -175,3 +175,7 @@ cython_debug/
 
 # macOS
 .DS_Store
+
+# Audit Keeper local output and mutable state
+out/
+state/

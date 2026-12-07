@@ -6,7 +6,7 @@ Audit Keeper collects point-in-time Snyk application-security evidence so Ecolab
 
 This repository was created from the [Snyk PS Python project template](https://github.com/snyk-ps/project-template-python) at `TEMPLATE_VERSION` **1.2.0**. It targets Python 3.12+ with `uv`, a `src/` layout, and the conventions in [CONTRIBUTING.md](CONTRIBUTING.md).
 
-The tree is the template scaffold: CLI entry point, package layout, tests, container build, and release workflow. Collectors and storage writes are not implemented yet. New behavior goes through OpenSpec before code changes (see `.cursor/rules/openspec.mdc`).
+This slice exports Snyk Code and Snyk Open Source issues, Group audit logs, and an inventory snapshot to CSV and JSON under a local directory, plus a manifest of sha256 hashes. Azure Blob delivery is a stub. New behavior goes through OpenSpec before code changes (see `.cursor/rules/openspec.mdc`).
 
 ## Table of contents
 
@@ -38,7 +38,7 @@ uv sync
 
 `uv sync` installs the default **`dev`** dependency group (pytest). For a production-like environment without dev tools, use **`uv sync --no-dev`**. See **[CONTRIBUTING.md](CONTRIBUTING.md)**.
 
-2. **Configure** the application per **[CONFIGURATION.md](CONFIGURATION.md)**. Load **secrets from environment variables** (for example **`SNYK_TOKEN`**); never commit credentials.
+2. **Configure** the application per **[CONFIGURATION.md](CONFIGURATION.md)**. Copy `.env.example` to `.env` for local runs. `.venv` is the uv environment, not a place to store the token.
 
 3. **Verify** the install:
 
@@ -59,9 +59,7 @@ Use this path for production containers or scheduled jobs.
 
 ## Configuration
 
-- Non-secret settings live in configuration files and/or environment variables documented in **[CONFIGURATION.md](CONFIGURATION.md)**. **Never** put API tokens or passwords in committed config.
-- Precedence, file keys, env vars, and CLI flags: **[CONFIGURATION.md](CONFIGURATION.md)**.
-- Application-specific keys will be added as collectors are specified. The only secret the scaffold requires is **`SNYK_TOKEN`**, and only when a command calls Snyk.
+Settings, precedence, and every variable are in **[CONFIGURATION.md](CONFIGURATION.md)**. `SNYK_TOKEN` is the only secret. It comes from the environment or `.env`, never from the YAML file.
 
 ## Usage
 
@@ -69,15 +67,34 @@ From the repository root, after `uv sync`:
 
 ```bash
 uv run python src/main.py --help
+uv run python src/main.py check-config --offline
 ```
 
-The scaffold parser accepts `--help` and exits 0. Subcommands will be added with each collector. Command-level detail belongs in **[CONFIGURATION.md](CONFIGURATION.md)**.
+To run the exporter without a Snyk token, start the fake API and point the base URL at it. The fake server fabricates a Group, a few hundred issue rows, audit-log pages, and inventory. It listens on localhost only.
+
+```bash
+uv run python scripts/fake_snyk_api.py --port 8765
+```
+
+In another shell, from the repository root:
+
+```bash
+SNYK_TOKEN=fabricated \
+SNYK_GROUP_ID=aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa \
+SNYK_API_BASE=http://127.0.0.1:8765 \
+uv run python src/main.py export --out ./out
+uv run python src/main.py verify-manifest out/manifests/*/*/*/*/manifest.json --root ./out
+```
+
+`export` writes the issue CSVs, audit-log JSON and CSV, inventory CSVs, and `manifest.json`. `verify-manifest` recomputes each sha256. Changing any stored byte makes it fail. Command flags and exit codes are in **[CONFIGURATION.md](CONFIGURATION.md)**.
 
 ## Features
 
-- CLI entry point at `src/main.py`.
-- Package layout for commands, shared helpers, configuration, Snyk clients, and other integrations.
-- pytest with `src` on the import path.
+- `export` writes Snyk Code and Snyk Open Source issue CSVs, Group audit logs, and an Org, project, and target inventory snapshot.
+- Each run gets its own directory. The original export file is stored unchanged. A manifest records sha256, size, and row counts.
+- `verify-manifest` checks those hashes. `check-config` validates settings and can call `GET /rest/self`.
+- `LocalSink` refuses to overwrite a path. `AzureBlobSink` validates its settings and then reports that upload is not implemented yet.
+- pytest with `src` on the import path. The default suite uses the localhost fake API and does not call Snyk.
 - Multi-stage container image that runs as a non-root user.
 - GitHub Actions workflow that publishes that image to `ghcr.io` when a `v*.*.*` tag is pushed. Root `VERSION` is `0.1.0`.
 
@@ -93,9 +110,11 @@ Add test runners and tools as dev dependencies in `pyproject.toml` and sync with
 
 ## Troubleshooting
 
-Common errors, known issues, FAQ, and debugging tips. Link to **[CONFIGURATION.md](CONFIGURATION.md)** for configuration-specific mistakes (missing env vars, wrong file paths, and similar).
+Configuration errors name the variable and exit 1. See **[CONFIGURATION.md](CONFIGURATION.md)** for precedence and the Azure sink message.
 
-`uv run pytest` with no tests exits non-zero. The scaffold includes `tests/test_main.py` so a fresh checkout collects tests.
+`export` exits 2 when a collector fails and still writes the manifest with status `incomplete`. Exit 1 is a bad configuration, a usage error, or a fatal error. A 401 from `check-config` means the token was rejected for `SNYK_API_BASE`; a token from another region fails that way.
+
+The export API allows 20 POSTs per hour. A run that would exceed that stops before the POST and prints the next allowed time. Audit-log watermarks live in `STATE_DIR`. A new machine, or a pipeline runner with an empty state directory, looks back `AUDIT_LOG_LOOKBACK_DAYS` (90 by default) again.
 
 ## Deployment
 
