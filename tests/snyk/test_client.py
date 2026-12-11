@@ -129,6 +129,24 @@ def test_pagination_follows_relative_next() -> None:
     assert urls[1] == "http://snyk.test/rest/orgs/abc/projects?version=2026-03-25&starting_after=xyz"
 
 
+def test_next_link_with_rest_prefix_is_not_doubled() -> None:
+    """The live API returns next links that start with /rest; they must not double."""
+    client = _client(lambda request: httpx.Response(200, json={"data": [], "links": {}}))
+    resolved = client.resolve_next(
+        "/rest/orgs/abc/projects?version=2026-03-25&limit=10&starting_after=v1.x"
+    )
+    assert resolved == "http://snyk.test/rest/orgs/abc/projects?version=2026-03-25&limit=10&starting_after=v1.x"
+    client.close()
+
+
+def test_absolute_next_link_is_returned_unchanged() -> None:
+    """An absolute next URL is used as given."""
+    client = _client(lambda request: httpx.Response(200, json={"data": [], "links": {}}))
+    link = "https://api.snyk.io/rest/orgs/abc/projects?starting_after=x"
+    assert client.resolve_next(link) == link
+    client.close()
+
+
 def test_log_line_has_fields_and_drops_the_signature() -> None:
     """One JSON line per call, with the signed query removed and no token."""
     stream = io.StringIO()

@@ -177,7 +177,10 @@ class SnykClient:
         """
         if link.startswith("http://") or link.startswith("https://"):
             return link
-        return self.rest_base + "/" + link.lstrip("/")
+        path = link.lstrip("/")
+        if path.startswith("rest/"):
+            path = path[len("rest/") :]
+        return self.rest_base + "/" + path
 
     def iter_download(self, url: str) -> Iterator[bytes]:
         """Yield a signed export file. The token is not sent.
