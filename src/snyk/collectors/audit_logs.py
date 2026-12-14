@@ -110,11 +110,23 @@ def _write_scope(
     )
 
 
+def _page_items(payload: object) -> list[object]:
+    if not isinstance(payload, dict):
+        return []
+    data = payload.get("data")
+    if isinstance(data, dict):
+        items = data.get("items")
+        return items if isinstance(items, list) else []
+    if isinstance(data, list):
+        return data
+    return []
+
+
 def _flatten(pages: list[httpx.Response]) -> tuple[list[dict[str, str]], bool]:
     rows: list[dict[str, str]] = []
     actor_found = False
     for page in pages:
-        for item in page.json().get("data") or []:
+        for item in _page_items(page.json()):
             if not isinstance(item, dict):
                 continue
             fields = _fields(item)

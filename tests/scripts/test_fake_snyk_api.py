@@ -63,13 +63,14 @@ def test_export_file_has_a_multiline_field_and_matching_count() -> None:
 
 
 def test_audit_search_is_paged() -> None:
-    """Audit search returns a cursor to a second page."""
+    """Audit search returns a cursor to a second page using the data.items envelope."""
     server = _server()
     try:
         _status, body = _get(server, "/rest/groups/g/audit_logs/search?size=100")
         payload = json.loads(body)
         assert payload["links"]["next"]
-        assert len(payload["data"]) == 100
+        assert payload["data"]["type"] == "audit_log_search"
+        assert len(payload["data"]["items"]) == 100
     finally:
         server.shutdown()
 
@@ -101,8 +102,8 @@ def test_retry_after_and_multi_file() -> None:
 
 
 def test_error_first_then_finished() -> None:
-    """The first export job reports ERRORED and the next reports FINISHED."""
-    server = _server(error_first=True)
+    """The first export job reports ERRORED and the next reports FINISHED in 200 mode."""
+    server = _server(error_first=True, export_job_303=False)
     try:
         for _index in range(2):
             request = Request(
@@ -119,5 +120,28 @@ def test_error_first_then_finished() -> None:
                 assert status == "ERRORED"
             else:
                 assert status == "FINISHED"
+    finally:
+        server.shutdown()
+
+
+def test_finished_export_job_returns_303_empty_body_by_default() -> None:
+    """By default, a finished export job returns 303 with an empty body."""
+    import httpx
+
+    server = _server()
+    try:
+        with httpx.Client(follow_redirects=False) as client:
+            start = client.post(
+                server.base_url + "/rest/groups/g/export",
+                json={"data": {"attributes": {"filters": {"product_name": ["Snyk Code"]}}}},
+                headers={"Authorization": "token fabricated"},
+            )
+            export_id = start.json()["data"]["id"]
+            poll = client.get(
+                server.base_url + f"/rest/groups/g/jobs/export/{export_id}",
+                headers={"Authorization": "token fabricated"},
+            )
+        assert poll.status_code == 303
+        assert poll.content == b""
     finally:
         server.shutdown()

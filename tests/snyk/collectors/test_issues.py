@@ -199,3 +199,94 @@ def test_split_conserves_rows(monkeypatch, fake_server, tmp_path) -> None:
     assert check["original_rows"] == 300
     derived = [item for item in outcome.files if item.derived]
     assert sum(item.rows or 0 for item in derived) == 300
+
+
+def test_303_poll_completion_proceeds_to_result_without_retry(monkeypatch, tmp_path) -> None:
+    """A 200 PENDING followed by 303 empty body finishes cleanly without consuming a retry."""
+    posts = 0
+    polls = 0
+    result_fetched = False
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        nonlocal posts, polls, result_fetched
+        if request.method == "POST" and request.url.path.endswith("/export"):
+            posts += 1
+            return httpx.Response(202, json={"data": {"id": "job-303", "type": "resource"}})
+        if "/jobs/export/" in request.url.path:
+            polls += 1
+            if polls == 1:
+                return httpx.Response(200, json={"data": {"attributes": {"status": "PENDING"}}})
+            return httpx.Response(
+                303,
+                headers={"Location": "http://redirect.example/untouched"},
+                content=b"",
+            )
+        if "/export/job-303" in request.url.path:
+            result_fetched = True
+            return httpx.Response(
+                200,
+                json={
+                    "data": {
+                        "attributes": {
+                            "status": "FINISHED",
+                            "row_count": 1,
+                            "results": [{"url": "http://snyk.test/files/job-303/1"}],
+                        }
+                    }
+                },
+            )
+        if request.url.path == "/files/job-303/1":
+            return httpx.Response(200, content=b"PROBLEM_ID\nSNYK-1\n")
+        raise AssertionError(f"unexpected request: {request.method} {request.url}")
+
+    settings = _settings(monkeypatch, type("S", (), {"base_url": "http://snyk.test"})(), SNYK_PRODUCTS="Snyk Code")
+    client = build_client(settings, "run", httpx.MockTransport(handler))
+    sink = LocalSink(tmp_path)
+    outcome = collect_issues(
+        client=client,
+        settings=settings,
+        writer=RunWriter(sink),
+        read_stored=sink.read,
+        reserve_post=lambda when: None,
+        run_id="run-1",
+        started_at=datetime(2026, 11, 6, tzinfo=timezone.utc),
+        split_by_org=False,
+        sleeper=lambda _seconds: None,
+        clock=time.monotonic,
+    )
+    client.close()
+    assert outcome.status == "succeeded"
+    assert posts == 1
+    assert polls == 2
+    assert result_fetched is True
+    assert outcome.files[0].rows == 1
+
+
+def test_malformed_200_poll_body_fails_cleanly(monkeypatch, tmp_path) -> None:
+    """A 200 poll response with invalid JSON fails the product without echoing body or token."""
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.method == "POST":
+            return httpx.Response(202, json={"data": {"id": "job-bad", "type": "resource"}})
+        return httpx.Response(200, content=b"raw-secret-body")
+
+    settings = _settings(monkeypatch, type("S", (), {"base_url": "http://snyk.test"})(), SNYK_PRODUCTS="Snyk Code")
+    client = build_client(settings, "run", httpx.MockTransport(handler))
+    sink = LocalSink(tmp_path)
+    outcome = collect_issues(
+        client=client,
+        settings=settings,
+        writer=RunWriter(sink),
+        read_stored=sink.read,
+        reserve_post=lambda when: None,
+        run_id="run-1",
+        started_at=datetime(2026, 11, 6, tzinfo=timezone.utc),
+        split_by_org=False,
+        sleeper=lambda _seconds: None,
+        clock=time.monotonic,
+    )
+    client.close()
+    assert outcome.status == "failed"
+    assert "not valid JSON" in (outcome.error or "")
+    assert "raw-secret-body" not in (outcome.error or "")
+    assert TOKEN not in (outcome.error or "")

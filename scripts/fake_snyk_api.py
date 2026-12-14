@@ -74,6 +74,7 @@ class FakeSnykServer(ThreadingHTTPServer):
         retry_after: bool = False,
         fail_org: bool = False,
         fail_audit: bool = False,
+        export_job_303: bool = True,
     ) -> None:
         super().__init__((host, port), FakeSnykHandler)
         self.error_first = error_first
@@ -82,6 +83,7 @@ class FakeSnykServer(ThreadingHTTPServer):
         self.retry_after = retry_after
         self.fail_org = fail_org
         self.fail_audit = fail_audit
+        self.export_job_303 = export_job_303
         self.exports: dict[str, dict[str, object]] = {}
         self.requests = 0
         self.retried = False
@@ -145,8 +147,17 @@ class FakeSnykHandler(BaseHTTPRequestHandler):
         if "/jobs/export/" in path:
             export_id = path.rsplit("/", 1)[-1]
             job = self.server.exports.get(export_id, {})
-            status = "ERRORED" if job.get("errored") else "FINISHED"
-            self._send(200, {"data": {"id": export_id, "type": "resource", "attributes": {"status": status}}})
+            if job.get("errored"):
+                self._send(200, {"data": {"id": export_id, "type": "resource", "attributes": {"status": "ERRORED"}}})
+                return
+            if self.server.export_job_303:
+                result_path = path.replace("/jobs/export/", "/export/")
+                self.send_response(303)
+                self.send_header("Location", result_path)
+                self.send_header("Content-Length", "0")
+                self.end_headers()
+                return
+            self._send(200, {"data": {"id": export_id, "type": "resource", "attributes": {"status": "FINISHED"}}})
             return
         if path.startswith("/rest/groups/") and "/export/" in path and "/jobs/" not in path:
             export_id = path.rsplit("/", 1)[-1]
@@ -227,7 +238,13 @@ class FakeSnykHandler(BaseHTTPRequestHandler):
             next_link = (
                 f"{_rest_path(path)}?version=2024-04-29&cursor={offset + 100}&size=100&sort_order=ASC"
             )
-        self._send(200, {"data": page, "links": {"next": next_link} if next_link else {}})
+        self._send(
+            200,
+            {
+                "data": {"type": "audit_log_search", "items": page},
+                "links": {"next": next_link} if next_link else {},
+            },
+        )
 
     def _page(self, resources: list[dict[str, object]], query: dict[str, list[str]], path: str) -> None:
         size = 2
@@ -319,22 +336,17 @@ def _events() -> list[dict[str, object]]:
     events = []
     for index in range(150):
         content: dict[str, object] = {"before": {}, "after": {"name": "fabricated"}}
+        item: dict[str, object] = {
+            "created": f"2026-11-01T00:00:{index % 60:02d}Z",
+            "event": "org.project.add",
+            "group_id": GROUP_ID,
+            "org_id": ORGS[index % len(ORGS)]["id"],
+            "project_id": "fabricated-project",
+            "content": content,
+        }
         if index == 0:
-            content["userId"] = "fabricated-user"
-        events.append(
-            {
-                "id": f"event-{index}",
-                "type": "audit_log",
-                "attributes": {
-                    "created": f"2026-11-01T00:00:{index % 60:02d}Z",
-                    "event": "org.project.add",
-                    "group_id": GROUP_ID,
-                    "org_id": ORGS[index % len(ORGS)]["id"],
-                    "project_id": "fabricated-project",
-                    "content": content,
-                },
-            }
-        )
+            item["user_id"] = "fabricated-user"
+        events.append(item)
     return events
 
 
