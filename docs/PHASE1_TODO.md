@@ -4,7 +4,7 @@ Living execution checklist for reaching **Phase 1 (MVP) completion** for Ecolab 
 
 - **Last updated (UTC):** `2026-12-11`
 - **Repository baseline:** `main` @ `3890d34` (`uv run pytest`: 91 passed; Snyk Code clean on `src/` & `scripts/`; Snyk Open Source clean with `.snyk` ignore on `httpx 0.28.1` expiring `2027-03-07`)
-- **Active OpenSpec change:** `add-snyk-csv-exporter` (57/60 tasks complete)
+- **OpenSpec status:** `add-snyk-csv-exporter` archived (`openspec/changes/archive/2026-12-11-add-snyk-csv-exporter/`). Its live findings are in `docs/GAP_AND_OPENSPEC_ROADMAP.md`. `fix-export-poll-303-and-audit-items` is also archived with this update.
 
 ---
 
@@ -42,11 +42,11 @@ Items are ordered by dependency and risk reduction. Every code change follows Op
 
 ### Priority 1 — Close Live Verification & Archive Baseline (Unblocks all Phase 1 specs)
 
-- [ ] **P1-1. Run live `issues` verification on a test Group (`V-3`, `V-4`, `V-7`)**
+- [ ] **P1-1. Run live `issues` verification on a test Group (`V-3`, `V-4`, `V-7`)** *(partly done `2026-12-14` on Aperture Science: `V-7` verified against inventory run `20261214T164736Z-d80286`, `V-3` and `V-4` partial; Azure Repos, GitHub Enterprise, BitBucket origins and `Ignored` rows still need a Group that has them)*
   - Run `export --collectors issues,inventory` against an Enterprise test Group (or Ecolab once token is available).
   - Confirm: Export `results[]` URL field name; whether `introduced.from=2015-01-01` with empty `SNYK_ISSUE_STATUSES` returns `Open`, `Resolved`, and `Ignored` rows; whether Export supports native JSON (`formats: ["json"]`); exact `project_origin` strings for Azure Repos, GitHub / GitHub Enterprise, BitBucket, and CLI/pipeline scans; and whether `ASSET_ID` maps cleanly to Snyk targets.
   - Record findings in `openspec/changes/add-snyk-csv-exporter/design.md` ("Live verification findings") and close `tasks.md` `14.1`–`14.2`.
-- [ ] **P1-2. Archive `add-snyk-csv-exporter` (`tasks.md` `15.1`)**
+- [x] **P1-2. Archive `add-snyk-csv-exporter` (`tasks.md` `15.1`)** *(archived `2026-12-11` with `14.1`–`14.2` still unchecked; live findings are recorded in `GAP_AND_OPENSPEC_ROADMAP.md`)*
   - Run `openspec archive add-snyk-csv-exporter` so canonical specs exist in `openspec/specs/` before proposing Phase 1 follow-up changes.
 - [ ] **P1-3. Obtain blocking Phase 1 confirmations from Ecolab (`E-new`)**
   - Confirm: (a) sandbox & deactivated projects (`B6`), (b) WORM locked vs unlocked & storage provisioning owner (`E1`), (c) non-WORM working store choice (Azure Table Storage vs non-WORM Blob container), (d) empty-repo / zero-finding file behavior (`C3`), (e) per-target PDF layout (detail table vs summary + table, `D5`), (f) image acceptance rules (`E4`), and (g) alert destination (`E6`).
