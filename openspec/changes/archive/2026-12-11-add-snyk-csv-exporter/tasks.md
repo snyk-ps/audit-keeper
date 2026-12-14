@@ -96,9 +96,9 @@
 
 ## 14. Live verification (needs a human with a real token)
 
-- [ ] 14.1 With a real Group-level token in `.env`, run `check-config`, then `export --collectors issues,audit-logs` against SNYK-US-02 (acceptance 5)
-- [ ] 14.2 Record each VERIFY finding in `design.md` under "Live verification findings", with no tokens or customer data, and raise follow-up changes for anything that changes the specs
+- [x] 14.1 With a real Group-level token in `.env`, run `check-config`, then `export --collectors issues,audit-logs` against SNYK-US-02 (acceptance 5) *(run `20261214T152631Z-0c2930` on 2026-12-14; check-config accepted the Group Admin key)*
+- [x] 14.2 Record each VERIFY finding in `design.md` under "Live verification findings", with no tokens or customer data, and raise follow-up changes for anything that changes the specs *(recorded 2026-12-14; follow-up change `fix-export-poll-303-and-audit-items` archived)*
 
 ## 15. Archive
 
-- [ ] 15.1 Merge `openspec/specs/` only when archiving: do **not** copy or merge `openspec/changes/add-snyk-csv-exporter/specs/*.md` into `openspec/specs/` during implementation; run `openspec archive add-snyk-csv-exporter` (or project equivalent) to fold deltas into canonical specs
+- [x] 15.1 Merge `openspec/specs/` only when archiving: do **not** copy or merge `openspec/changes/add-snyk-csv-exporter/specs/*.md` into `openspec/specs/` during implementation; run `openspec archive add-snyk-csv-exporter` (or project equivalent) to fold deltas into canonical specs *(archived 2026-12-11)*

@@ -205,4 +205,32 @@ Implementation did not answer questions 1–6 or 8. Those stay VERIFY until a li
 
 ## Live verification findings
 
-To be filled in after acceptance criterion 5 (a run with a real token against Ecolab's Group). Record the date, the endpoint, what was observed, and the decision for each open question above. Do not paste tokens, real issue rows, or customer data into this file.
+Acceptance criterion 5 was run on 2026-12-14 with a Group Admin key against the Aperture Science test Group. The run used `SNYK_API_BASE=https://api.snyk.io`, which is the region the test key was issued for. Acceptance 5 names SNYK-US-02 (`https://api.us.snyk.io`), so this is a region mismatch that still needs to be confirmed. Run IDs below are in `out/manifests/` and are not reproduced here. Only labels and counts are recorded, with no tokens, identifiers, or finding content.
+
+Context: the first live attempt on 2026-12-11 (`20261211T180401Z-6bbf15`) ran with a valid key and failed in two places. The issues collector hit HTTP `303` on job polling, and the audit-log collector flattened zero events. The fix is recorded in `openspec/changes/archive/2026-12-14-fix-export-poll-303-and-audit-items/`. The results below come from `20261214T152631Z-0c2930` (issues and audit-logs, after the fix) and `20261214T164736Z-d80286` (inventory).
+
+| # | Question | Finding (2026-12-14) |
+|---|---|---|
+| 1 | Export request type, attributes, `results[]` shape, multi-file | `type` and `formats: ["csv"]` accepted. Each product returned several result files, for example 2 parts per product. Poll completes with `200` (running) then `303` with an empty body. Result fetch returns `row_count` and `results[]`. The URL key name is not logged, so it remains open. |
+| 2 | `product_name` and `project_origin` strings | `Snyk Code` and `Snyk Open Source` accepted. `project_origin` values in the sample are `github` and `github-cloud-app`. Azure Repos, GitHub Enterprise, BitBucket, and CLI/pipeline labels were not in this Group. Open. |
+| 3 | Actor location in audit items | Items are flat objects. `user_id` is top level and is present on 299 of 1,299 events. No `content` object in the sample carried an actor key. |
+| 4 | Group search includes child-Org events | Yes. 1,285 of 1,299 Group events carry an `org_id`. Per-Org calls were not exercised live. |
+| 5 | Permissions | An Org-level key returned 403 for export and audit-log endpoints, and a Group Admin key returned 200 for all of them. `GET /orgs` and `/self` returned 200 with both keys. |
+| 6 | `ASSET_ID` identifies the repository | No. The value is a 32-character identifier that matches no inventory project or target. Use `PROJECT_PUBLIC_ID` instead: it matches inventory `project_id` for 22 of 22 projects in the sample, which map to 8 targets through `target_id`. |
+| 7 | `GET /rest/self` returns 200 | Yes. `check-config` returned `token accepted`. |
+| 8 | `introduced.from` alone is accepted | Yes. The export ran with only `introduced.from`, with no `introduced.to`. |
+| 9 | `expand=target` in the projects call | Accepted (200) on 2026-12-07 and again in the 2026-12-14 inventory run. The `expand` enum is not fully documented. |
+| 10 | Config file format | Decided at apply time (YAML). Not affected by the live run. |
+
+Other observations:
+
+- The export header has 88 uppercase columns: the 86 documented here plus `PROJECT_DELETED_AT` and `GROUP_DELETED_AT`. Column order differs from the documented order. Downstream code must read headers by name, not by position.
+- Status values seen with default filters are `Open` (1,512 rows) and `Resolved` (5 rows). No `Ignored` row appeared in the sample, so `Ignored` coverage is unconfirmed.
+- Row counts matched `row_count` for every file (1,517 issue rows across 4 files).
+- Native JSON export and the `results[]` URL key name are not yet verified. Both are tracked in `docs/GAP_AND_OPENSPEC_ROADMAP.md` under `V-3`.
+- The audit-log Group window is 90 days. The watermark was reset before the 2026-12-14 run, and the pre-reset file is kept in `state/`.
+
+Follow-up changes raised:
+
+- `fix-export-poll-303-and-audit-items` (archived 2026-12-14): `303` poll completion, and `data.items` audit-log flattening.
+- No further spec change is needed for the findings above. Remaining `V-3` and `V-4` items need a Group with ignored issues and with the Azure Repos, GitHub Enterprise, and BitBucket origins.
