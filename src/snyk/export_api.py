@@ -70,6 +70,9 @@ def start_export(client: SnykClient, group_id: str, filters: dict[str, Any]) -> 
 def export_status(client: SnykClient, group_id: str, export_id: str) -> str:
     """Return the status of an export job.
 
+    A ``303`` response with an empty body indicates the job has finished
+    without following the redirect or parsing a JSON payload.
+
     Args:
         client: Snyk client.
         group_id: Group id.
@@ -77,9 +80,26 @@ def export_status(client: SnykClient, group_id: str, export_id: str) -> str:
 
     Returns:
         The job status string.
+
+    Raises:
+        ResultShapeError: A non-303 poll response did not contain valid JSON
+            with a ``data.attributes.status`` string.
     """
     response = client.request("GET", f"/groups/{group_id}/jobs/export/{export_id}")
-    return str(response.json()["data"]["attributes"]["status"])
+    if response.status_code == 303:
+        return "FINISHED"
+    try:
+        payload = response.json()
+    except ValueError as exc:
+        raise ResultShapeError("export job status response was not valid JSON") from exc
+    if not isinstance(payload, dict):
+        raise ResultShapeError("export job status response was not a JSON object")
+    data = payload.get("data")
+    attributes = data.get("attributes") if isinstance(data, dict) else None
+    status = attributes.get("status") if isinstance(attributes, dict) else None
+    if not isinstance(status, str) or not status:
+        raise ResultShapeError("export job status response lacked data.attributes.status")
+    return status
 
 
 def export_result(client: SnykClient, group_id: str, export_id: str) -> dict[str, Any]:
