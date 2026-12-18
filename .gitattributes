@@ -1,0 +1,2 @@
+# Collapse OpenSpec artifacts in PR diffs on GitHub/GitLab (linguist)
+openspec/** linguist-generated=true

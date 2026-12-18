@@ -80,9 +80,15 @@ Agents implementing **`tasks.md`** MUST leave that step **unchecked** until the 
 - Keep tasks small and reviewable. If a task feels too large, break it down
   further before implementing
 
+## Capability index (`openspec/AGENTS.md`)
+
+- `openspec/AGENTS.md` is the index of canonical capabilities. It is a single markdown table with columns `Capability | Path | Description`.
+- Add one row per capability in `openspec/specs/<capability>/spec.md`. The Capability column is the directory name, the Path column is the backticked path to `spec.md`, and the Description is one sentence summarizing what the spec covers.
+- Only list capabilities that exist in `openspec/specs/`. Active deltas under `openspec/changes/<change-name>/specs/` are not listed until the change is archived.
+
 ## Reading Specs
 Before implementing anything, read:
-1. `openspec/config.yaml` — project context (`context`) and per-artifact rules (`rules`)
+1. `openspec/config.yaml` — project context (`context`) and per-artifact rules (`rules`); see `AGENTS.md` for the capability → spec path table
 2. The relevant spec files in `openspec/specs/<capability>/spec.md`
 3. The active change in `openspec/changes/<change-name>/`
 

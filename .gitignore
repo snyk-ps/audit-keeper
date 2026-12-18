@@ -179,3 +179,5 @@ cython_debug/
 # Audit Keeper local output and mutable state
 out/
 state/
+
+data/tmp_context/*
