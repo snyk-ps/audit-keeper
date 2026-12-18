@@ -2,7 +2,7 @@ schema: spec-driven
 
 context: |
   Project: Audit Keeper
-  Domain: scheduled collection of point-in-time Snyk application-security evidence for Ecolab SOC 2 Type II retention
+  Domain: scheduled collection of point-in-time Snyk application-security evidence for the customer's SOC 2 Type II retention
   Tech stack: Python 3.12, uv, pytest, src/ layout, multi-stage Docker image
   Entry point: src/main.py (argparse). Secrets come from environment variables only (SNYK_TOKEN). Never commit credentials or log them.
   Conventions: .cursor/rules/guidelines.mdc, .cursor/rules/openspec.mdc, and CONTRIBUTING.md

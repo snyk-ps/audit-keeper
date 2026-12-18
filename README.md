@@ -4,7 +4,7 @@
 
 ## Description
 
-**Audit Keeper** collects point-in-time **Snyk** application-security evidence so Ecolab can retain it for a SOC 2 Type II observation window. Snyk presents current state and does not keep the historical snapshots an auditor needs; this application is the scheduled collector for that history.
+**Audit Keeper** collects point-in-time **Snyk** application-security evidence so the customer can retain it for a SOC 2 Type II observation window. Snyk presents current state and does not keep the historical snapshots an auditor needs; this application is the scheduled collector for that history.
 
 Each run exports Snyk Code and Snyk Open Source issues, Group audit logs, and an Org/project/target inventory snapshot to CSV and JSON, then writes a `manifest.json` containing sha256 digests, byte counts, and row counts. Evidence can be written to **Azure Blob Storage** (recommended for production via Managed Identity) or a local directory. Typical deployment is a **scheduled Azure Container App Job** running `export` on a daily cadence.
 

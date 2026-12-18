@@ -1,6 +1,6 @@
 ## Why
 
-Ecolab must show its SOC 2 Type II auditor point-in-time application-security evidence for the whole observation window. Snyk shows current state only, and audit logs are kept for just 90 days. Every week without a capture job leaves a gap the auditor can see. This change delivers the first working slice: a command-line exporter that pulls evidence from one Snyk Group and writes CSV files with an integrity manifest. It runs locally now and can deliver to Azure Blob Storage in a later change.
+The customer must show its SOC 2 Type II auditor point-in-time application-security evidence for the whole observation window. Snyk shows current state only, and audit logs are kept for just 90 days. Every week without a capture job leaves a gap the auditor can see. This change delivers the first working slice: a command-line exporter that pulls evidence from one Snyk Group and writes CSV files with an integrity manifest. It runs locally now and can deliver to Azure Blob Storage in a later change.
 
 ## What Changes
 
