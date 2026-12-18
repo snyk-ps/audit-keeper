@@ -2,7 +2,7 @@
 
 ## Why
 
-Audit Keeper currently writes Snyk evidence only to a local directory (`LocalSink`), while `AzureBlobSink` is a stub that validates `AZURE_STORAGE_ACCOUNT_URL` and `AZURE_CONTAINER` and raises `NotImplementedError`. To run Audit Keeper in production as a scheduled **Azure Container App Job** for Ecolab SOC 2 Type II retention, we need:
+Audit Keeper currently writes Snyk evidence only to a local directory (`LocalSink`), while `AzureBlobSink` is a stub that validates `AZURE_STORAGE_ACCOUNT_URL` and `AZURE_CONTAINER` and raises `NotImplementedError`. To run Audit Keeper in production as a scheduled **Azure Container App Job** for the customer's SOC 2 Type II retention, we need:
 
 1. A real Azure Blob Storage client and `OutputSink` implementation under `src/integrations/azure/` that uploads immutable evidence files using Managed Identity (`DefaultAzureCredential`) without requiring Azure Key Vault.
 2. A production-ready `Dockerfile` configured for scheduled Azure Container App Job execution.

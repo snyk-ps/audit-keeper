@@ -48,7 +48,7 @@ Run `20261214T152631Z-0c2930` ran this change's code against the Aperture Scienc
 - **Audit log:** 13 pages, 1,299 items, and the CSV has 1,299 data rows. Each page's `data` is `{"type": "audit_log_search", "items": [...]}`. `actor_found.group` is true.
 - **Watermark:** the group watermark was reset before this run, so the window covered 90 days (`2026-09-15T15:26:31Z` to `2026-12-14T15:26:31Z`). The pre-reset file is kept in `state/` as `watermarks.json.bak-2026-12-11-pre-reset`.
 
-Shapes recorded for the parent change's `V-3` and `V-2` items are in `docs/GAP_AND_OPENSPEC_ROADMAP.md`.
+Shapes recorded for the parent change's `V-3` and `V-2` items were tracked in a roadmap document that has since been removed.
 
 ## Risks / Trade-offs
 

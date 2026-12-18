@@ -2,7 +2,7 @@
 
 Audit Keeper is a scaffold: Python 3.12, uv, `src/` layout with an argparse entry point (`src/main.py`), empty packages `commands`, `common`, `config`, `integrations` and `snyk`, pytest, and a multi-stage Dockerfile. There is no application behavior yet and `openspec/specs/` is empty.
 
-Ecolab needs SOC 2 Type II evidence that Snyk cannot keep itself. Snyk shows current state only, and audit logs are retained for 90 days. The Ecolab tenant is SNYK-US-02 (`https://api.us.snyk.io`; tokens are region-bound), with 350+ Orgs and 14K+ projects. v1 scope is Snyk Code and Snyk Open Source, SCM-origin projects (Azure Repos, GitHub), CSV output. Ecolab will operate the job itself in ADO or GitHub Actions later; Snyk builds it. The background research is in the engagement notes `07-solution-design-python.md` and `08-api-deep-dive-export-results-audit.md` (outside this repository).
+The customer needs SOC 2 Type II evidence that Snyk cannot keep itself. Snyk shows current state only, and audit logs are retained for 90 days. The customer tenant is SNYK-US-02 (`https://api.us.snyk.io`; tokens are region-bound), with 350+ Orgs and 14K+ projects. v1 scope is Snyk Code and Snyk Open Source, SCM-origin projects (Azure Repos, GitHub), CSV output. The customer will operate the job itself in ADO or GitHub Actions later; Snyk builds it. The background research is in the engagement notes `07-solution-design-python.md` and `08-api-deep-dive-export-results-audit.md` (outside this repository).
 
 Constraints from `.cursor/rules/guidelines.mdc`: argparse for the CLI, secrets from environment only and never logged, PEP 8 and PEP 257, standard library first, uv for dependencies, a unit test for every public and protected function, tests mirroring `src/` paths, and Snyk Open Source and Snyk Code scans before merge.
 
@@ -227,7 +227,7 @@ Other observations:
 - The export header has 88 uppercase columns: the 86 documented here plus `PROJECT_DELETED_AT` and `GROUP_DELETED_AT`. Column order differs from the documented order. Downstream code must read headers by name, not by position.
 - Status values seen with default filters are `Open` (1,512 rows) and `Resolved` (5 rows). No `Ignored` row appeared in the sample, so `Ignored` coverage is unconfirmed.
 - Row counts matched `row_count` for every file (1,517 issue rows across 4 files).
-- Native JSON export and the `results[]` URL key name are not yet verified. Both are tracked in `docs/GAP_AND_OPENSPEC_ROADMAP.md` under `V-3`.
+- Native JSON export and the `results[]` URL key name are not yet verified. Both are tracked as open item `V-3`.
 - The audit-log Group window is 90 days. The watermark was reset before the 2026-12-14 run, and the pre-reset file is kept in `state/`.
 
 Follow-up changes raised:
