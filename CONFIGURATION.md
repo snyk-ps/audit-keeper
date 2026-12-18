@@ -14,7 +14,7 @@ Highest source wins:
 4. Optional YAML file
 5. Built-in defaults
 
-A real environment variable overrides the same name in `.env`. Copy [`.env.example`](.env.example) to `.env` and fill in the placeholders. `.env` is gitignored. Only `.env.example` is committed.
+A real environment variable overrides the same name in `.env`. Copy [`data/.env.example`](data/.env.example) to `.env` and fill in the placeholders. `.env` is gitignored. Only `.env.example` is committed.
 
 ## Configuration file
 

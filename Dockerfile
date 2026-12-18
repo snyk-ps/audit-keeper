@@ -35,4 +35,5 @@ ENV PATH="/app/.venv/bin:$PATH"
 USER nonroot
 WORKDIR /app
 
-CMD ["python", "src/main.py"]
+ENTRYPOINT ["python", "src/main.py"]
+CMD ["export"]

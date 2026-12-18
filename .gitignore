@@ -181,3 +181,5 @@ out/
 state/
 
 data/tmp_context/*
+# Local Azure test config may contain real account names
+data/config.local.yaml

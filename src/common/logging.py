@@ -82,4 +82,5 @@ def configure_logging(level: str, stream: TextIO | None = None) -> logging.Logge
     handler.setFormatter(JsonRedactingFormatter())
     logger.addHandler(handler)
     logger.propagate = False
+    logging.getLogger("azure").setLevel(logging.WARNING)
     return logger
