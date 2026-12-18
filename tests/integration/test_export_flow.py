@@ -91,8 +91,36 @@ def test_dry_run_makes_no_requests(monkeypatch, tmp_path) -> None:
         server.shutdown()
 
 
-def test_azure_sink_is_not_implemented(monkeypatch, tmp_path, capsys) -> None:
-    """Azure validates and then refuses, without calling Snyk."""
+def test_azure_sink_uploads_run_and_manifest_last(monkeypatch, tmp_path) -> None:
+    """OUTPUT_SINK=azure uploads all artifacts and commits manifest.json last."""
+    uploaded: list[str] = []
+    stored: dict[str, bytes] = {}
+
+    class _RecordingSink:
+        def __init__(self, account_url: str, container: str) -> None:
+            assert account_url == "https://example.blob.core.windows.net"
+            assert container == "vault"
+
+        def write(self, path: str, data, metadata: dict[str, str]):
+            import hashlib
+            from integrations.sink import WriteResult
+
+            raw = bytes(data) if isinstance(data, (bytes, bytearray)) else data.read()
+            uploaded.append(path)
+            stored[path] = raw
+            return WriteResult(
+                path=path,
+                sha256=hashlib.sha256(raw).hexdigest(),
+                byte_count=len(raw),
+            )
+
+        def exists(self, path: str) -> bool:
+            return path in stored
+
+        def read(self, path: str) -> bytes:
+            return stored[path]
+
+    monkeypatch.setattr("commands.export.AzureBlobSink", _RecordingSink)
     server = _start()
     try:
         _env(
@@ -103,9 +131,9 @@ def test_azure_sink_is_not_implemented(monkeypatch, tmp_path, capsys) -> None:
             AZURE_STORAGE_ACCOUNT_URL="https://example.blob.core.windows.net",
             AZURE_CONTAINER="vault",
         )
-        assert main(["export"]) == 1
-        assert "not implemented" in capsys.readouterr().err.lower()
-        assert server.requests == 0
+        assert main(["export", "--run-id", "azure-run-1"]) == 0
+        assert len(uploaded) > 1
+        assert uploaded[-1].endswith("/azure-run-1/manifest.json")
     finally:
         server.shutdown()
 

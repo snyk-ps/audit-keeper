@@ -1,0 +1,43 @@
+# Sample Audit Keeper configuration (non-secret settings only).
+#
+# Never put SNYK_TOKEN or any other secret in this file — the loader rejects
+# secret keys (`snyk_token`, `token`, `authorization`, `password`). Supply
+# SNYK_TOKEN via the process environment (or Container App Job secrets).
+#
+# Pass this file with `--config data/sample-config.yaml` or copy it to
+# `config/audit_keeper.yaml` (the default path).
+
+# Snyk API target and scope
+snyk_api_base: "https://api.us.snyk.io"
+snyk_group_id: "00000000-0000-4000-8000-000000000000"
+snyk_org_ids: [] # Empty means all Orgs in the Group
+snyk_products:
+  - "Snyk Code"
+  - "Snyk Open Source"
+snyk_project_origins: [] # Optional, e.g. ["github", "azure-repos"]
+snyk_issue_statuses: [] # Optional: Open, Resolved, Ignored (empty = all)
+snyk_introduced_from: "2015-01-01"
+
+# Output destination (`azure` for production Container App Jobs, `local` for workstation runs)
+output_sink: "azure"
+azure_storage_account_url: "https://<storage-account>.blob.core.windows.net"
+azure_container: "snyk-audit-evidence"
+
+# Local paths (used when output_sink is `local`, and for watermarks / POST budget)
+output_dir: "./out"
+state_dir: "./state"
+
+# Logging
+log_level: "INFO"
+
+# Collector tuning (optional; defaults shown)
+http_connect_timeout_seconds: 10
+http_read_timeout_seconds: 60
+http_max_attempts: 5
+collector_timeout_seconds: 3600
+export_poll_interval_seconds: 10
+export_poll_timeout_seconds: 2700
+export_post_limit_per_hour: 20
+audit_log_lookback_days: 90
+audit_log_include_orgs: false
+inventory_concurrency: 5

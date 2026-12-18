@@ -14,10 +14,10 @@ from common.run_id import new_run_id
 from common.state import StateStore
 from config.errors import ConfigurationError
 from config.settings import LoadedSettings
-from integrations.azure_sink import AzureBlobSink
+from integrations.azure import AzureBlobSink
 from integrations.local_sink import LocalSink
 from integrations.paths import issues_path, manifest_path
-from integrations.sink import RunWriter
+from integrations.sink import OutputSink, RunWriter
 from snyk.client import SnykClient
 from snyk.collectors.audit_logs import collect_audit_logs
 from snyk.collectors.inventory import collect_inventory
@@ -67,16 +67,18 @@ def run_export(args: Any, loaded: LoadedSettings) -> int:
     if args.dry_run:
         print(_plan(settings, names, run_id, started, args.split_by_org))
         return 0
+    sink: OutputSink
     if settings.output_sink == "azure":
-        AzureBlobSink(
+        sink = AzureBlobSink(
             settings.azure_storage_account_url or "",
             settings.azure_container or "",
-        ).ensure_available()
+        )
+    else:
+        sink = LocalSink(Path(settings.output_dir))
     set_redacted_secrets([settings.snyk_token.get_secret_value()])
     configure_logging(settings.log_level)
     client = build_client(settings, run_id)
     try:
-        sink = LocalSink(Path(settings.output_dir))
         writer = RunWriter(sink)
         state = StateStore(Path(settings.state_dir))
         outcomes = _run_collectors(names, client, settings, writer, sink, state, run_id, started, args.split_by_org)

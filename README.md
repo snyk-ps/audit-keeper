@@ -1,82 +1,195 @@
+# ⚠️⚠️⚠️ Disclaimer: Use of this integration requires a PS scoping ticket. ⚠️⚠️⚠️
+
 # Audit Keeper
 
 ## Description
 
-Audit Keeper collects point-in-time Snyk application-security evidence so Ecolab can retain it for a SOC 2 Type II observation window. Snyk presents current state and does not keep the history an auditor needs; this application is the scheduled collector for that history.
+**Audit Keeper** collects point-in-time **Snyk** application-security evidence so Ecolab can retain it for a SOC 2 Type II observation window. Snyk presents current state and does not keep the historical snapshots an auditor needs; this application is the scheduled collector for that history.
 
-This repository was created from the [Snyk PS Python project template](https://github.com/snyk-ps/project-template-python) at `TEMPLATE_VERSION` **1.2.0**. It targets Python 3.12+ with `uv`, a `src/` layout, and the conventions in [CONTRIBUTING.md](CONTRIBUTING.md).
-
-This slice exports Snyk Code and Snyk Open Source issues, Group audit logs, and an inventory snapshot to CSV and JSON under a local directory, plus a manifest of sha256 hashes. Azure Blob delivery is a stub. New behavior goes through OpenSpec before code changes (see `.cursor/rules/openspec.mdc`).
+Each run exports Snyk Code and Snyk Open Source issues, Group audit logs, and an Org/project/target inventory snapshot to CSV and JSON, then writes a `manifest.json` containing sha256 digests, byte counts, and row counts. Evidence can be written to **Azure Blob Storage** (recommended for production via Managed Identity) or a local directory. Typical deployment is a **scheduled Azure Container App Job** running `export` on a daily cadence.
 
 ## Table of contents
 
-- [Installation and setup](#installation-and-setup)
+- [Quick start](#quick-start)
 - [Configuration](#configuration)
 - [Usage](#usage)
 - [Features](#features)
-- [Testing](#testing)
-- [Troubleshooting](#troubleshooting)
 - [Deployment](#deployment)
+  - [Minimum requirements (Azure Container Apps)](#minimum-requirements-azure-container-apps)
+  - [Azure Container Apps: portal walkthrough (scheduled job)](#azure-container-apps-portal-walkthrough-scheduled-job)
+- [Troubleshooting](#troubleshooting)
+- [Local development and testing](#local-development-and-testing)
 - [More documentation](#more-documentation)
 
-## Installation and setup
+## Quick start
+
+**Deployment / production (Azure Container Apps)**
+
+1. Pull a release image from **`ghcr.io`** (or build from this repo's **`Dockerfile`**). The image defaults to **`export`**.
+2. Create a scheduled **Azure Container App Job** with **`SNYK_TOKEN`** stored as a Container App Job secret mapped to an environment variable, **`SNYK_GROUP_ID`**, **`OUTPUT_SINK=azure`**, **`AZURE_STORAGE_ACCOUNT_URL`**, and **`AZURE_CONTAINER`**.
+3. Enable a **Managed Identity** on the job and grant it **Storage Blob Data Contributor** on the target Azure Storage account or container. See [Deployment](#deployment) for the full walkthrough.
+
+**Development / local**
+
+1. Clone the repo, run **`uv sync`**, and copy **`.env.example`** to **`.env`**.
+2. Run **`uv run python src/main.py check-config --offline`** and **`uv run python src/main.py export --out ./out`**. See [Local development and testing](#local-development-and-testing).
+
+## Configuration
+
+Settings, precedence (CLI > environment > `.env` > optional YAML > defaults), and every supported variable are documented in **[CONFIGURATION.md](CONFIGURATION.md)**.
+
+### Required environment variables (Azure Blob production run)
+
+| Variable | Secret | Role |
+| -------- | ------ | ---- |
+| **`SNYK_TOKEN`** | Yes | Snyk API token. Inject via Container App Job secrets -> environment variable; never commit or put in YAML. |
+| **`SNYK_GROUP_ID`** | No | Snyk Group UUID to export. |
+| **`OUTPUT_SINK`** | No | Set to **`azure`** for Azure Blob Storage (default is **`local`**). |
+| **`AZURE_STORAGE_ACCOUNT_URL`** | No | Target storage account URL, e.g. **`https://<account>.blob.core.windows.net`**. |
+| **`AZURE_CONTAINER`** | No | Target blob container name. |
+| **`SNYK_API_BASE`** | No | Snyk API origin (default **`https://api.us.snyk.io`**). Set for non-US regions. |
+
+## Usage
+
+CLI entry point:
+
+```bash
+uv run python src/main.py --help
+```
+
+| Command | Purpose |
+| ------- | ------- |
+| **`export`** | Run the selected collectors (`issues`, `audit-logs`, `inventory`), store outputs through the configured sink, and write `manifest.json` last. |
+| **`verify-manifest`** | Recompute sha256 digests for every file listed in a local `manifest.json`. |
+| **`check-config`** | Validate configuration and optionally verify `SNYK_TOKEN` against `GET /rest/self`. |
+
+Command flags and exit codes are in **[CONFIGURATION.md](CONFIGURATION.md)**.
+
+## Features
+
+- **`export`** writes Snyk Code and Snyk Open Source issue CSVs, Group audit logs (JSON and CSV), and an Org, project, and target inventory snapshot.
+- **Immutable runs with integrity manifests:** each run writes under its own UTC date and `run_id` prefix, refuses to overwrite existing files or blobs, and commits `manifest.json` last with sha256 digests, sizes, and row counts.
+- **Azure Blob Storage delivery:** uploads directly to Azure Blob Storage using **`DefaultAzureCredential`** (Managed Identity on Azure Container Apps) with overwrite disabled (`If-None-Match: *`) and `run_id` / `sha256` blob metadata.
+- **`verify-manifest`** recomputes stored hashes to detect tampering; **`check-config`** validates settings and can verify Snyk API authentication.
+
+## Deployment
+
+This section is the **Azure-oriented runbook** for running Audit Keeper as a **scheduled Azure Container App Job** using images published to **`ghcr.io`** (no Key Vault and no Bicep/Terraform required).
+
+### Minimum requirements (Azure Container Apps)
+
+| Area | Recommendation |
+| ---- | -------------- |
+| **Schedule** | **Daily** (for example `0 2 * * *` UTC) or per your SOC 2 evidence cadence. |
+| **CPU / memory** | Start with **0.5 vCPU** and **1.0 GiB** memory; increase for very large Groups. |
+| **Replicas** | **1** (avoid overlapping runs). |
+| **Replica timeout** | Set **`replicaTimeout`** above your longest expected export (default is **30 minutes**; the Export API poll timeout defaults to 45 minutes, so **3600 seconds** is a sensible starting point). |
+| **Networking** | Outbound **HTTPS** to your Snyk API host (`SNYK_API_BASE`) and your Azure Storage blob endpoint (`AZURE_STORAGE_ACCOUNT_URL`). |
+| **Secrets** | Store **`SNYK_TOKEN`** as a **Container App Job secret** and map it to the **`SNYK_TOKEN`** environment variable. |
+| **Identity** | Enable **System-assigned Managed Identity** on the job and assign **Storage Blob Data Contributor** on the target storage account or container. |
+
+### Azure Container Apps: portal walkthrough (scheduled job)
+
+Use a **Container App Job** with a **Schedule** trigger (cron), not an HTTP Container App. The image defaults to **`export`**, so no command override is needed.
+
+#### A. Prepare the Azure Storage container
+
+1. Open or create a **Storage account** (Standard, StorageV2, LRS/ZRS per policy).
+2. Under **Data storage** -> **Containers** -> **+ Container**, create a private container for evidence (for example `snyk-audit-evidence`).
+3. Note the **Blob service endpoint** (`https://<account>.blob.core.windows.net`) and container name.
+4. *(Optional)* If you want to persist **`STATE_DIR`** (audit-log watermarks and Export API rate-limit state) or supply a YAML config file, also create an **Azure File share** under **Data storage** -> **File shares** and link it to your Container Apps environment as an **Azure Files** volume mount. Without a persistent `STATE_DIR`, each run looks back `AUDIT_LOG_LOOKBACK_DAYS` (90 days by default).
+
+#### B. Create the Container App Job (scheduled)
+
+1. Portal search: **Container App Jobs** -> **Create**.
+2. **Basics:** choose subscription, resource group, job name (e.g. `audit-keeper-export`), region, and your **Container Apps environment**.
+3. **Job details:**
+   - **Trigger type:** **Scheduled**
+   - **Cron expression:** five-field UTC schedule (e.g. `0 2 * * *` for 02:00 UTC daily).
+   - **Replica timeout:** e.g. `3600` seconds.
+4. **Container:**
+   - **Image source:** **Docker Hub or other registries** (or ACR if mirrored).
+   - **Registry:** `ghcr.io`, image `<org>/audit-keeper:<tag>` (pin a release tag or digest).
+   - **CPU / memory:** **0.5 CPU**, **1.0 Gi**.
+   - Leave **Command** / **Args** blank to use the image default (`export`).
+
+#### C. Secrets and environment variables
+
+Open the job -> **Settings** -> **Secrets** and add:
+
+| Secret name | Value |
+| ----------- | ----- |
+| `snyk-token` | Your Snyk Group API token |
+
+On the container **Environment variables**, add:
+
+| Variable | Source / Value |
+| -------- | -------------- |
+| `SNYK_TOKEN` | Reference secret `snyk-token` |
+| `SNYK_GROUP_ID` | Your Snyk Group UUID |
+| `OUTPUT_SINK` | `azure` |
+| `AZURE_STORAGE_ACCOUNT_URL` | `https://<account>.blob.core.windows.net` |
+| `AZURE_CONTAINER` | `snyk-audit-evidence` |
+| `SNYK_API_BASE` | *(Optional)* Regional Snyk API origin if not `https://api.us.snyk.io` |
+
+#### D. Enable Managed Identity and grant Blob RBAC
+
+1. On the **Container App Job**: **Identity** -> turn on **System assigned** -> **Save**.
+2. On the target **Storage account** (or container): **Access Control (IAM)** -> **Add role assignment** -> **Storage Blob Data Contributor** -> assign to the job's managed identity.
+
+#### E. Test and inspect logs
+
+1. Open the job -> **Execution history** -> **Run now** to trigger a manual test run.
+2. Open **View logs** (or **Log Analytics** `ContainerAppConsoleLogs_CL` on the environment). Audit Keeper emits single-line JSON logs with `SNYK_TOKEN` redacted and `azure.*` SDK logs quieted to `WARNING`.
+3. Confirm exit code **`0`** and verify the uploaded files and `manifests/YYYY/MM/DD/<run_id>/manifest.json` in your blob container.
+
+**`docker run` example** (for local container verification):
+
+```bash
+docker run --rm \
+  -e SNYK_TOKEN \
+  -e SNYK_GROUP_ID \
+  -e OUTPUT_SINK=local \
+  -v "$(pwd)/out:/app/out" \
+  ghcr.io/<org>/audit-keeper:<tag>
+```
+
+Override the default `export` command by appending another subcommand, for example `check-config --offline`.
+
+## Troubleshooting
+
+- **Exit code `1`:** Configuration error, usage error, or fatal error. Missing/invalid settings name the variable without printing secret values.
+- **Exit code `2`:** One or more collectors failed; `manifest.json` is still written with `"status": "incomplete"`.
+- **Snyk HTTP `401`:** `SNYK_TOKEN` is invalid, expired, or belongs to a different Snyk region than `SNYK_API_BASE`.
+- **Azure Blob `403` / `AuthorizationPermissionMismatch`:** Confirm the Container App Job's Managed Identity is enabled and has **Storage Blob Data Contributor** on the target storage account or container.
+- **Export API rate limit:** The Snyk Export API allows 20 POSTs per hour. A run that would exceed that stops before posting and reports the next allowed time.
+- **Audit-log lookback resets:** Watermarks live in `STATE_DIR`. A stateless runner with an empty `STATE_DIR` looks back `AUDIT_LOG_LOOKBACK_DAYS` (90 days by default).
+
+## Local development and testing
 
 ### Prerequisites
 
 - **Python** 3.12+ and **[uv](https://docs.astral.sh/uv/getting-started/installation/)** for dependencies (`pyproject.toml`, `uv.lock`).
-- A Snyk API token in **`SNYK_TOKEN`** when a command calls Snyk. Never commit the token.
+- A Snyk API token in **`SNYK_TOKEN`** when calling Snyk (or use the local fake API below).
 
-### Development / local installation
-
-Use this path to run the application on your workstation.
-
-1. **Clone** the repository and install dependencies:
+### Setup
 
 ```bash
 uv sync
-```
-
-`uv sync` installs the default **`dev`** dependency group (pytest). For a production-like environment without dev tools, use **`uv sync --no-dev`**. See **[CONTRIBUTING.md](CONTRIBUTING.md)**.
-
-2. **Configure** the application per **[CONFIGURATION.md](CONFIGURATION.md)**. Copy `.env.example` to `.env` for local runs. `.venv` is the uv environment, not a place to store the token.
-
-3. **Verify** the install:
-
-```bash
-uv run python src/main.py --help
-uv run pytest
-```
-
-Optional: build and run the root **`Dockerfile`** locally to mirror production; image and CI notes are in **[CONTRIBUTING.md](CONTRIBUTING.md)**.
-
-### Deployment / production installation
-
-Use this path for production containers or scheduled jobs.
-
-1. **Image:** build from this repo's **`Dockerfile`**, or pull a release image from **[GitHub Container Registry](https://docs.github.com/en/packages/working-with-a-github-packages-registry/working-with-the-container-registry)** (`ghcr.io`) after a version tag is pushed (see **[CONTRIBUTING.md § CI, releases, and containers](CONTRIBUTING.md#ci-releases-and-containers)**).
-2. **Secrets:** inject via your platform's secret store, not in the image or committed config.
-3. **Configuration:** mount or supply non-secret settings per **[CONFIGURATION.md](CONFIGURATION.md)**.
-
-## Configuration
-
-Settings, precedence, and every variable are in **[CONFIGURATION.md](CONFIGURATION.md)**. `SNYK_TOKEN` is the only secret. It comes from the environment or `.env`, never from the YAML file.
-
-## Usage
-
-From the repository root, after `uv sync`:
-
-```bash
+cp .env.example .env
 uv run python src/main.py --help
 uv run python src/main.py check-config --offline
 ```
 
-To run the exporter without a Snyk token, start the fake API and point the base URL at it. The fake server fabricates a Group, a few hundred issue rows, audit-log pages, and inventory. It listens on localhost only.
+### Smoke test against the local fake API
+
+Start the fake Snyk API (listens on localhost only):
 
 ```bash
 uv run python scripts/fake_snyk_api.py --port 8765
 ```
 
-In another shell, from the repository root:
+In another shell:
 
 ```bash
 SNYK_TOKEN=fabricated \
@@ -86,47 +199,17 @@ uv run python src/main.py export --out ./out
 uv run python src/main.py verify-manifest out/manifests/*/*/*/*/manifest.json --root ./out
 ```
 
-`export` writes the issue CSVs, audit-log JSON and CSV, inventory CSVs, and `manifest.json`. `verify-manifest` recomputes each sha256. Changing any stored byte makes it fail. Command flags and exit codes are in **[CONFIGURATION.md](CONFIGURATION.md)**.
-
-## Features
-
-- `export` writes Snyk Code and Snyk Open Source issue CSVs, Group audit logs, and an Org, project, and target inventory snapshot.
-- Each run gets its own directory. The original export file is stored unchanged. A manifest records sha256, size, and row counts.
-- `verify-manifest` checks those hashes. `check-config` validates settings and can call `GET /rest/self`.
-- `LocalSink` refuses to overwrite a path. `AzureBlobSink` validates its settings and then reports that upload is not implemented yet.
-- pytest with `src` on the import path. The default suite uses the localhost fake API and does not call Snyk.
-- Multi-stage container image that runs as a non-root user.
-- GitHub Actions workflow that publishes that image to `ghcr.io` when a `v*.*.*` tag is pushed. Root `VERSION` is `0.1.0`.
-
-## Testing
-
-From the repository root:
+### Running unit tests
 
 ```bash
 uv run pytest
 ```
 
-Add test runners and tools as dev dependencies in `pyproject.toml` and sync with uv. Layout and contributor expectations: **[CONTRIBUTING.md § Test layout](CONTRIBUTING.md#test-layout)**.
-
-## Troubleshooting
-
-Configuration errors name the variable and exit 1. See **[CONFIGURATION.md](CONFIGURATION.md)** for precedence and the Azure sink message.
-
-`export` exits 2 when a collector fails and still writes the manifest with status `incomplete`. Exit 1 is a bad configuration, a usage error, or a fatal error. A 401 from `check-config` means the token was rejected for `SNYK_API_BASE`; a token from another region fails that way.
-
-The export API allows 20 POSTs per hour. A run that would exceed that stops before the POST and prints the next allowed time. Audit-log watermarks live in `STATE_DIR`. A new machine, or a pipeline runner with an empty state directory, looks back `AUDIT_LOG_LOOKBACK_DAYS` (90 by default) again.
-
-## Deployment
-
-Where and how you deploy in production: environment variables, secrets, and runtime config.
-
-`.github/template` is removed and root **`VERSION`** is **`0.1.0`**, so release automation is enabled for this application. Images built by **`release.yml`** are published to **`ghcr.io`** when a tag matching `v*.*.*` is pushed. Pull and run that image in your environment or wire the registry into Kubernetes, ECS, Azure Container Apps, or a pipeline container job.
-
-Sizing, Dockerfile stages, and GitHub Actions: **[CONTRIBUTING.md § CI, releases, and containers](CONTRIBUTING.md#ci-releases-and-containers)**.
+The default test suite runs completely offline against mocks and the localhost fake API.
 
 ## More documentation
 
 | Document | Audience |
 | -------- | -------- |
 | **[CONFIGURATION.md](CONFIGURATION.md)** | Full configuration reference: files, env vars, CLI flags, commands. |
-| **[CONTRIBUTING.md](CONTRIBUTING.md)** | Project layout, OpenSpec, tests, CI/Docker, **`TEMPLATE_VERSION`**. |
+| **[CONTRIBUTING.md](CONTRIBUTING.md)** | Project layout, OpenSpec workflow, tests, CI/Docker. |
