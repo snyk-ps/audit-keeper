@@ -2,9 +2,7 @@
 
 ## Purpose
 The OutputSink interface, the no-overwrite LocalSink, the AzureBlobSink stub, and the output path scheme.
-
 ## Requirements
-
 ### Requirement: OutputSink interface
 The system SHALL define an `OutputSink` interface with `write(path, data, metadata) -> WriteResult`, where `data` is bytes or a readable binary stream, and `exists(path) -> bool`, plus a context for committing the manifest last. `WriteResult` SHALL report the stored path, sha256 and byte count computed while writing. All collectors SHALL write only through the sink.
 
@@ -43,15 +41,15 @@ The sink's manifest context SHALL write the manifest only after every other file
 - **THEN** the write fails
 
 ### Requirement: AzureBlobSink stub
-`AzureBlobSink` SHALL exist and validate that `AZURE_STORAGE_ACCOUNT_URL` is an https URL and `AZURE_CONTAINER` is non-empty. After validation it SHALL raise `NotImplementedError` with a message saying Azure delivery is not implemented yet and naming the follow-up change. Selecting it SHALL make `export` exit 1 before any collector runs or any Snyk call is made.
+`AzureBlobSink` SHALL implement `OutputSink` backed by `src/integrations/azure/` (`AzureBlobClient`), validating that `AZURE_STORAGE_ACCOUNT_URL` is an `https://` URL and `AZURE_CONTAINER` is non-empty. When `OUTPUT_SINK=azure` is selected, `export` SHALL construct `AzureBlobSink`, wrap it in `RunWriter`, upload all collector artifacts without overwriting existing blobs, and upload `manifest.json` last.
 
 #### Scenario: Azure selected with valid settings
-- **WHEN** `OUTPUT_SINK=azure` with a valid account URL and container
-- **THEN** `export` exits 1 with a "not implemented" message, and no Snyk request is made
+- **WHEN** `OUTPUT_SINK=azure` with a valid `https://` account URL and non-empty container
+- **THEN** `export` writes all collector outputs and `manifest.json` (last) to Azure Blob Storage through `AzureBlobSink`
 
 #### Scenario: Azure selected with invalid settings
 - **WHEN** `OUTPUT_SINK=azure` and `AZURE_STORAGE_ACCOUNT_URL` is `http://example`
-- **THEN** `export` exits 1 with a message naming `AZURE_STORAGE_ACCOUNT_URL`
+- **THEN** `export` exits 1 with a message naming `AZURE_STORAGE_ACCOUNT_URL` before any Snyk or Azure request is made
 
 ### Requirement: Output path scheme
 Output paths SHALL be defined in one module, using these defaults:
@@ -74,3 +72,4 @@ Output paths SHALL be defined in one module, using these defaults:
 #### Scenario: Run ids sort by time
 - **WHEN** two run ids are generated one second apart
 - **THEN** the later id sorts after the earlier one as a string
+
