@@ -18,7 +18,7 @@ build/
 
 # IDE/Editor
 .idea/
-.vscode/
+# .vscode/
 *.swp
 *.swo
 

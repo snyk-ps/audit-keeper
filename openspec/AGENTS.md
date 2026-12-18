@@ -1,6 +1,7 @@
 | Capability | Path | Description |
 | --- | --- | --- |
 | audit-log-export | `openspec/specs/audit-log-export/spec.md` | Group and optional per-Org audit-log collection, JSON/CSV output, and watermark state. |
+| azure-blob-client | `openspec/specs/azure-blob-client/spec.md` | Azure Blob Storage client and sink using DefaultAzureCredential, with no-overwrite uploads, sha256 and byte-count metadata, and quiet Azure SDK logging. |
 | exporter-cli | `openspec/specs/exporter-cli/spec.md` | CLI subcommands (`export`, `verify-manifest`, `check-config`), flags, and exit codes. |
 | exporter-config | `openspec/specs/exporter-config/spec.md` | Configuration sources, precedence, supported variables, validation, and secret redaction. |
 | fake-snyk-api | `openspec/specs/fake-snyk-api/spec.md` | Localhost fake Snyk API server used for offline smoke tests and integration tests. |
