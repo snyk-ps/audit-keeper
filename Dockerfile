@@ -36,4 +36,4 @@ USER nonroot
 WORKDIR /app
 
 ENTRYPOINT ["python", "src/main.py"]
-CMD ["export"]
+CMD ["--config", "/config/config.yaml", "export"]
