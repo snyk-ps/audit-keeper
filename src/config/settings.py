@@ -60,12 +60,16 @@ class Settings(BaseSettings):
     audit_log_lookback_days: int = 90
     audit_log_include_orgs: bool = False
     inventory_concurrency: int = 5
+    ignores_enabled: bool = True
+    ignores_include_expired: bool = True
+    ignores_approval_from_audit_logs: bool = True
     snyk_api_version_export: str = "2024-10-15"
     snyk_api_version_audit_logs: str = "2024-04-29"
     snyk_api_version_orgs: str = "2026-03-25"
     snyk_api_version_projects: str = "2026-03-25"
     snyk_api_version_targets: str = "2026-03-25"
     snyk_api_version_self: str = "2026-03-25"
+    snyk_api_version_policies: str = "2024-10-15"
 
     @classmethod
     def settings_customise_sources(

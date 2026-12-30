@@ -16,6 +16,7 @@ DEFAULT_VERSIONS = {
     "projects": "2026-03-25",
     "targets": "2026-03-25",
     "self": "2026-03-25",
+    "policies": "2024-10-15",
 }
 
 
@@ -54,6 +55,8 @@ def version_for_path(path: str, versions: Mapping[str, str]) -> str:
         return versions["targets"]
     if "/projects" in path:
         return versions["projects"]
+    if "/policies" in path:
+        return versions["policies"]
     if path.rstrip("/").endswith("/orgs"):
         return versions["orgs"]
     return versions["export"]

@@ -21,6 +21,8 @@ class FileEntry:
     collector: str
     row_count: int | None = None
     row_count_match: bool | None = None
+    source_path: str | None = None
+    source_sha256: str | None = None
 
     def to_dict(self) -> dict[str, Any]:
         """Return the JSON object for this file.
@@ -33,6 +35,10 @@ class FileEntry:
             payload.pop("row_count")
         if self.row_count_match is None:
             payload.pop("row_count_match")
+        if self.source_path is None:
+            payload.pop("source_path")
+        if self.source_sha256 is None:
+            payload.pop("source_sha256")
         return payload
 
 
@@ -45,6 +51,7 @@ class CollectorRecord:
     error: str | None = None
     window: dict[str, str] | None = None
     extras: dict[str, Any] = field(default_factory=dict)
+    warnings: list[str] = field(default_factory=list)
 
     def to_dict(self) -> dict[str, Any]:
         """Return the JSON object for this collector.
@@ -59,6 +66,8 @@ class CollectorRecord:
             payload["window"] = self.window
         if self.extras:
             payload["extras"] = self.extras
+        if self.warnings:
+            payload["warnings"] = self.warnings
         return payload
 
 

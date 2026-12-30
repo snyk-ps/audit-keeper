@@ -75,6 +75,7 @@ class FakeSnykServer(ThreadingHTTPServer):
         fail_org: bool = False,
         fail_audit: bool = False,
         export_job_303: bool = True,
+        consistent_ignores_disabled_org: bool = False,
     ) -> None:
         super().__init__((host, port), FakeSnykHandler)
         self.error_first = error_first
@@ -84,6 +85,7 @@ class FakeSnykServer(ThreadingHTTPServer):
         self.fail_org = fail_org
         self.fail_audit = fail_audit
         self.export_job_303 = export_job_303
+        self.consistent_ignores_disabled_org = consistent_ignores_disabled_org
         self.exports: dict[str, dict[str, object]] = {}
         self.requests = 0
         self.retried = False
@@ -125,7 +127,7 @@ class FakeSnykHandler(BaseHTTPRequestHandler):
         parsed = urlsplit(self.path)
         path = parsed.path
         query = parse_qs(parsed.query)
-        if path.startswith("/rest"):
+        if path.startswith("/rest") or path.startswith("/v1"):
             if not self._authorized():
                 self._send(401, {"errors": [{"status": "401", "detail": "missing token"}]})
                 return
@@ -194,6 +196,16 @@ class FakeSnykHandler(BaseHTTPRequestHandler):
         if path.endswith("/targets"):
             org_id = path.split("/")[3]
             self._page(self._target_resources(org_id), query, path)
+            return
+        if path.startswith("/v1/org/") and path.endswith("/ignores"):
+            self._send(200, _v1_ignores())
+            return
+        if path.startswith("/rest/orgs/") and path.endswith("/policies"):
+            org_id = path.split("/")[3]
+            if self.server.consistent_ignores_disabled_org and org_id == ORGS[0]["id"]:
+                self._send(404, {"errors": [{"status": "404", "detail": "consistent ignores disabled"}]})
+                return
+            self._send(200, {"data": _code_policies(org_id), "links": {}})
             return
         self._send(404, {"errors": [{"status": "404", "detail": "not found"}]})
 
@@ -348,6 +360,66 @@ def _events() -> list[dict[str, object]]:
             item["user_id"] = "fabricated-user"
         events.append(item)
     return events
+
+
+def _v1_ignores() -> dict[str, object]:
+    return {
+        "SNYK-JS-FAB-0001": [
+            {
+                "*": {
+                    "reason": "Fabricated active ignore",
+                    "reasonType": "wont-fix",
+                    "created": "2026-11-01T00:00:00Z",
+                    "expires": "2027-01-01T00:00:00Z",
+                    "ignoredBy": {"id": "user-1", "name": "Fabricated User", "email": "fab@example.invalid"},
+                    "disregardIfFixable": False,
+                }
+            }
+        ],
+        "SNYK-JS-FAB-0002": [
+            {
+                "pkg@1.0.0": {
+                    "reason": "Fabricated expired ignore",
+                    "reasonType": "temporary-ignore",
+                    "created": "2025-01-01T00:00:00Z",
+                    "expires": "2025-06-01T00:00:00Z",
+                    "ignoredBy": {"id": "user-2", "name": "Expired User", "email": "exp@example.invalid"},
+                    "disregardIfFixable": True,
+                }
+            }
+        ],
+    }
+
+
+def _code_policies(org_id: str) -> list[dict[str, object]]:
+    return [
+        {
+            "id": f"pol-{org_id[:8]}-1",
+            "type": "policy",
+            "attributes": {
+                "issue_id": "SNYK-CODE-FAB-0001",
+                "project_id": f"{org_id[:8]}-project-1",
+                "target_id": f"{org_id[:8]}-target-1",
+                "created_at": "2026-11-01T00:00:00Z",
+                "created_by": {"id": "user-1", "name": "Fabricated User", "email": "fab@example.invalid"},
+                "action": {"data": {"reason": "Reviewed false positive", "ignore_type": "not-vulnerable", "expires": "2027-02-01T00:00:00Z"}},
+                "review": {"status": "approved", "reviewer": "reviewer-1", "reviewed_at": "2026-11-01T01:00:00Z"},
+            },
+        },
+        {
+            "id": f"pol-{org_id[:8]}-2",
+            "type": "policy",
+            "attributes": {
+                "issue_id": "SNYK-CODE-FAB-0002",
+                "project_id": f"{org_id[:8]}-project-1",
+                "target_id": f"{org_id[:8]}-target-1",
+                "created_at": "2026-11-02T00:00:00Z",
+                "created_by": {"id": "user-2", "name": "Fabricated User 2", "email": "fab2@example.invalid"},
+                "action": {"data": {"reason": "Pending review", "ignore_type": "wont-fix", "expires": ""}},
+                "review": {"status": "pending"},
+            },
+        },
+    ]
 
 
 def main(argv: list[str] | None = None) -> int:
