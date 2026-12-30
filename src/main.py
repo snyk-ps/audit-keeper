@@ -42,7 +42,7 @@ def build_parser() -> argparse.ArgumentParser:
     subparsers = parser.add_subparsers(dest="command", required=True)
 
     export = subparsers.add_parser("export", help="Export evidence for one Group.")
-    export.add_argument("--collectors", default="issues,audit-logs,inventory")
+    export.add_argument("--collectors", default="issues,audit-logs,inventory,ignores")
     export.add_argument("--dry-run", action="store_true")
     export.add_argument("--split-by-org", action="store_true")
     export.add_argument("--out", help="Override the output directory.")

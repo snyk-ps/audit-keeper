@@ -64,6 +64,7 @@ class SnykClient:
         self.token = token
         self.api_base = api_base.rstrip("/")
         self.rest_base = f"{self.api_base}/rest"
+        self.v1_base = f"{self.api_base}/v1"
         self.versions = dict(versions)
         self.run_id = run_id
         self.max_attempts = max_attempts
@@ -120,6 +121,70 @@ class SnykClient:
                 self._log(method, url, None, started, attempt.attempt)
                 if method.upper() == "POST":
                     raise SnykError(f"{method} {self._log_path(url)} timed out") from exc
+                raise _Retryable(None) from exc
+            self._log(method, url, response.status_code, started, attempt.attempt)
+            if response.status_code in _RETRYABLE or response.status_code >= 500:
+                raise _Retryable(response)
+            if response.status_code >= 400:
+                raise SnykError(
+                    f"{method} {self._log_path(url)} returned {response.status_code}",
+                    response.status_code,
+                )
+            return response
+
+        attempt.attempt = 0
+
+        def before(retry_state: Any) -> None:
+            attempt.attempt = retry_state.attempt_number
+
+        try:
+            return self._retrying(before)(attempt)
+        except _Retryable as exc:
+            status = exc.response.status_code if exc.response is not None else None
+            raise SnykError(
+                f"{method} {self._log_path(url)} failed after {self.max_attempts} attempts",
+                status,
+            ) from exc
+
+    def request_v1(
+        self,
+        method: str,
+        path: str,
+        *,
+        params: dict[str, Any] | None = None,
+    ) -> httpx.Response:
+        """Send one V1 API call, with shared retries and structured logging.
+
+        Args:
+            method: HTTP method (for example ``GET``).
+            path: Absolute URL, or a path joined onto the V1 base.
+            params: Optional query parameters. No REST ``version`` is added.
+
+        Returns:
+            The successful response.
+
+        Raises:
+            SnykError: The call failed after retries, or with a non-retryable
+                status.
+        """
+        url = path if path.startswith(("http://", "https://")) else f"{self.v1_base}/{path.lstrip('/')}"
+        query = dict(params or {})
+        headers = {
+            "Authorization": f"token {self.token}",
+            "Accept": "application/json",
+        }
+
+        def attempt() -> httpx.Response:
+            started = time.perf_counter()
+            try:
+                response = self.http.request(
+                    method,
+                    url,
+                    params=query or None,
+                    headers=headers,
+                )
+            except httpx.TimeoutException as exc:
+                self._log(method, url, None, started, attempt.attempt)
                 raise _Retryable(None) from exc
             self._log(method, url, response.status_code, started, attempt.attempt)
             if response.status_code in _RETRYABLE or response.status_code >= 500:

@@ -16,16 +16,17 @@ from config.errors import ConfigurationError
 from config.settings import LoadedSettings
 from integrations.azure import AzureBlobSink
 from integrations.local_sink import LocalSink
-from integrations.paths import issues_path, manifest_path
-from integrations.sink import OutputSink, RunWriter
+from integrations.paths import ignores_path, issues_path, manifest_path
+from integrations.sink import RunWriter
 from snyk.client import SnykClient
 from snyk.collectors.audit_logs import collect_audit_logs
+from snyk.collectors.ignores import collect_ignores
 from snyk.collectors.inventory import collect_inventory
 from snyk.collectors.issues import collect_issues, reserve_export_post
 from snyk.collectors.results import CollectorOutcome
 from snyk.versions import versions_from_settings
 
-COLLECTORS = ("issues", "audit-logs", "inventory")
+COLLECTORS = ("issues", "audit-logs", "inventory", "ignores")
 
 
 def parse_collectors(value: str) -> list[str]:
@@ -89,7 +90,14 @@ def run_export(args: Any, loaded: LoadedSettings) -> int:
             started_at=_stamp(started),
             finished_at=_stamp(finished),
             collectors=[
-                CollectorRecord(item.name, item.status, item.error, item.window, item.extras)
+                CollectorRecord(
+                    item.name,
+                    item.status,
+                    item.error,
+                    item.window,
+                    item.extras,
+                    item.warnings,
+                )
                 for item in outcomes
             ],
             files=[entry for item in outcomes for entry in item.files],
@@ -165,7 +173,7 @@ def _run_collectors(
                     started_at=started,
                     clock=time.monotonic,
                 )
-            else:
+            elif name == "inventory":
                 outcome = collect_inventory(
                     client=client,
                     settings=settings,
@@ -174,10 +182,68 @@ def _run_collectors(
                     started_at=started,
                     clock=time.monotonic,
                 )
+            else:
+                outcome = collect_ignores(
+                    client=client,
+                    settings=settings,
+                    writer=writer,
+                    run_id=run_id,
+                    started_at=started,
+                    clock=time.monotonic,
+                    audit_events=_load_audit_events(outcomes, sink),
+                    export_ignored_counts=_count_export_ignored(outcomes, sink),
+                    checkpoint_dir=Path(settings.state_dir),
+                )
         except Exception as exc:
             outcome = CollectorOutcome(name=name, status="failed", error=str(exc))
         outcomes.append(outcome)
     return outcomes
+
+
+def _load_audit_events(outcomes: list[CollectorOutcome], sink: LocalSink) -> list[dict[str, Any]]:
+    events: list[dict[str, Any]] = []
+    for outcome in outcomes:
+        if outcome.name != "audit-logs":
+            continue
+        for entry in outcome.files:
+            if not entry.path.endswith(".json"):
+                continue
+            try:
+                pages = json.loads(sink.read(entry.path).decode("utf-8"))
+            except Exception:
+                continue
+            for page in pages if isinstance(pages, list) else []:
+                data = page.get("data") if isinstance(page, dict) else None
+                items = data.get("items") if isinstance(data, dict) else (data if isinstance(data, list) else [])
+                for item in items if isinstance(items, list) else []:
+                    if isinstance(item, dict):
+                        events.append(item)
+    return events
+
+
+def _count_export_ignored(outcomes: list[CollectorOutcome], sink: LocalSink) -> dict[str, int]:
+    import csv
+    import io
+
+    counts: dict[str, int] = {}
+    for outcome in outcomes:
+        if outcome.name != "issues":
+            continue
+        for entry in outcome.files:
+            if entry.derived or not entry.path.endswith(".csv"):
+                continue
+            try:
+                text = sink.read(entry.path).decode("utf-8")
+            except Exception:
+                continue
+            for row in csv.DictReader(io.StringIO(text)):
+                product = row.get("PRODUCT_NAME") or ""
+                if not product:
+                    continue
+                counts.setdefault(product, 0)
+                if row.get("ISSUE_STATUS") == "Ignored":
+                    counts[product] += 1
+    return counts
 
 
 def _plan(settings: Any, names: list[str], run_id: str, started: datetime, split_by_org: bool) -> str:
@@ -197,6 +263,10 @@ def _plan(settings: Any, names: list[str], run_id: str, started: datetime, split
         lines.append(f"audit_logs=audit-logs/{{scope}}/{started.strftime('%Y/%m/%d')}/{run_id}/audit_log.json")
     if "inventory" in names:
         lines.append(f"inventory=inventory/{started.strftime('%Y/%m/%d')}/{run_id}/orgs.csv")
+    if "ignores" in names:
+        for product in settings.snyk_products:
+            lines.append(f"ignores_raw={ignores_path(product, run_id, started, 'raw')}")
+            lines.append(f"ignores_csv={ignores_path(product, run_id, started, 'csv')}")
     return "\n".join(lines)
 
 

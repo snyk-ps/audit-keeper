@@ -101,6 +101,22 @@ def inventory_path(name: str, run_id: str, captured: datetime) -> str:
     return f"inventory/{capture_date(captured)}/{run_id}/{name}.csv"
 
 
+def ignores_path(product: str, run_id: str, captured: datetime, kind: str) -> str:
+    """Return the path of an ignores evidence or normalised CSV file.
+
+    Args:
+        product: Snyk product name.
+        run_id: Run identifier.
+        captured: Capture time.
+        kind: ``raw`` (``ignores.raw.json``) or ``csv`` (``ignores.csv``).
+
+    Returns:
+        A relative path.
+    """
+    filename = "ignores.raw.json" if kind == "raw" else "ignores.csv"
+    return f"{product_dir(product)}/group/{capture_date(captured)}/{run_id}/{filename}"
+
+
 def manifest_path(run_id: str, captured: datetime) -> str:
     """Return the path of the run manifest.
 

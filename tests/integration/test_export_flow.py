@@ -72,7 +72,7 @@ def test_failed_collector_exits_two(monkeypatch, tmp_path) -> None:
         _path, document = _manifest(tmp_path)
         assert document["status"] == "incomplete"
         names = {item["name"] for item in document["collectors"]}
-        assert names == {"issues", "audit-logs", "inventory"}
+        assert names == {"issues", "audit-logs", "inventory", "ignores"}
         assert any(path.name == "issues.csv" for path in (tmp_path / "out").rglob("issues.csv"))
     finally:
         server.shutdown()
@@ -143,7 +143,7 @@ def test_unknown_collector_exits_one(monkeypatch, tmp_path) -> None:
     server = _start()
     try:
         _env(monkeypatch, server, tmp_path)
-        assert main(["export", "--collectors", "issues,ignores"]) == 1
+        assert main(["export", "--collectors", "issues,containers"]) == 1
     finally:
         server.shutdown()
 

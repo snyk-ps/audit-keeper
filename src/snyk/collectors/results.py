@@ -18,3 +18,4 @@ class CollectorOutcome:
     window: dict[str, str] | None = None
     files: list[FileEntry] = field(default_factory=list)
     extras: dict[str, Any] = field(default_factory=dict)
+    warnings: list[str] = field(default_factory=list)
