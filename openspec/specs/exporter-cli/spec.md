@@ -21,26 +21,26 @@ The root parser SHALL accept `--config <path>` (the YAML file; default `config/a
 - **THEN** usage is printed and the exit code is 1
 
 ### Requirement: Export command
-The system SHALL provide `export` with options `--collectors` (a comma-separated subset of `issues`, `audit-logs` and `inventory`, default all three), `--dry-run`, `--split-by-org`, `--out` (output directory override) and `--run-id` (an override for testing). Every run SHALL use one run id, generated when `--run-id` is not given. Collectors SHALL run independently, so a failure in one does not stop the others.
+The system SHALL provide `export` with options `--collectors` (a comma-separated subset of `issues`, `audit-logs`, `inventory`, and `ignores`, default all four), `--dry-run`, `--split-by-org`, `--out` (output directory override) and `--run-id` (an override for testing). Every run SHALL use one run id, generated when `--run-id` is not given. Collectors SHALL run independently, so a failure in one does not stop the others.
 
 #### Scenario: Default runs all collectors
 - **WHEN** `export` is run without `--collectors`
-- **THEN** the issues, audit-logs and inventory collectors all run and the manifest lists all three
+- **THEN** the `issues`, `audit-logs`, `inventory`, and `ignores` collectors all run (respecting `IGNORES_ENABLED`) and the manifest lists all selected collectors
 
 #### Scenario: Subset of collectors
-- **WHEN** `export --collectors audit-logs` is run
-- **THEN** only the audit-logs collector runs, and the manifest lists only that collector
+- **WHEN** `export --collectors ignores` is run
+- **THEN** only the `ignores` collector runs, and the manifest lists only that collector
 
 #### Scenario: Unknown collector name
-- **WHEN** `export --collectors issues,ignores` is run
-- **THEN** the command exits 1 with a message naming `ignores` as unknown and listing the valid names
+- **WHEN** `export --collectors issues,containers` is run
+- **THEN** the command exits 1 with a message naming `containers` as unknown and listing the valid names (`issues`, `audit-logs`, `inventory`, `ignores`)
 
 #### Scenario: One collector fails, others complete
-- **WHEN** the audit-logs collector raises an error and the other collectors succeed
-- **THEN** the issues and inventory files are written, the manifest status is `incomplete`, the audit-logs collector is marked `failed` with an error summary, and the exit code is 2
+- **WHEN** the `ignores` or `audit-logs` collector raises an error and the other collectors succeed
+- **THEN** the other collectors' files are written, the manifest status is `incomplete`, the failing collector is marked `failed` with an error summary, and the exit code is 2
 
 ### Requirement: Dry run
-`export --dry-run` SHALL validate configuration, resolve the collector plan and the output paths the run would use, and print them. It SHALL make no network calls and write no files, including state files.
+`export --dry-run` SHALL validate configuration, resolve the collector plan and the output paths the run would use (including `ignores.raw.json` and `ignores.csv` per product when `ignores` is selected), and print them. It SHALL make no network calls and write no files, including state files.
 
 #### Scenario: Dry run makes no calls and writes nothing
 - **WHEN** `export --dry-run` runs with a valid configuration and an HTTP transport that fails on any request
@@ -48,7 +48,7 @@ The system SHALL provide `export` with options `--collectors` (a comma-separated
 
 #### Scenario: Dry run shows the plan
 - **WHEN** `export --dry-run --split-by-org` runs
-- **THEN** the output lists each collector, each product, the run id, the manifest path and the path patterns for the Group and per-Org files
+- **THEN** the output lists each collector (including `ignores`), each product, the run id, the manifest path and the path patterns for the Group, ignores, and per-Org files
 
 #### Scenario: Dry run still validates configuration
 - **WHEN** `export --dry-run` runs with `SNYK_GROUP_ID` unset
